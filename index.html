@@ -176,32 +176,93 @@
       }
     }
 
-    // Hand-drawn forest backdrop in the same felt-tip marker style (pines + deciduous trees)
+    // Hand-drawn wild jungle backdrop filling the whole frame, same felt-tip marker style
     function drawForest(f) {
       const ink = holo ? "rgba(255,255,255,0.8)" : "#181818";
-      const leafA = holo ? "#141414" : "#9fb584";
-      const leafB = holo ? "#202020" : "#83996b";
-      const trunk = holo ? "#262626" : "#8a6f4d";
+      const far = holo ? "#101010" : "#b7c69d";
+      const mid = holo ? "#181818" : "#8aa470";
+      const deepC = holo ? "#222222" : "#68855a";
+      const trunk = holo ? "#2a2a2a" : "#7a5f42";
 
-      sketchLine(-10, 648, W + 10, 648, ink, 2.6, 900, f, 10);
-      sketchLine(-10, 664, W + 10, 666, ink, 1.8, 908, f, 10);
-
-      for (let i = 0; i < 12; i++) {
-        const tx = 40 + hash(i * 13.7 + 3) * (W - 80);
-        const s = 0.75 + hash(i * 29.3 + 5) * 0.65;
-        const baseY = 648 + (hash(i * 57.1 + 9) - 0.5) * 10;
-        const seed = 920 + i * 11;
-        if (hash(i * 41.9 + 7) > 0.45) {
-          sketchPoly([[tx - 4 * s, baseY], [tx + 4 * s, baseY], [tx + 2.5 * s, baseY - 52 * s], [tx - 2.5 * s, baseY - 52 * s]], trunk, ink, 2.4, seed, f, false, 2);
-          sketchPoly([[tx - 26 * s, baseY - 34 * s], [tx + 26 * s, baseY - 34 * s], [tx, baseY - 88 * s]], leafA, ink, 2.5, seed + 1, f, false, 2);
-          sketchPoly([[tx - 21 * s, baseY - 62 * s], [tx + 21 * s, baseY - 62 * s], [tx, baseY - 112 * s]], leafA, ink, 2.5, seed + 2, f, false, 2);
-          sketchPoly([[tx - 15 * s, baseY - 88 * s], [tx + 15 * s, baseY - 88 * s], [tx, baseY - 132 * s]], leafB, ink, 2.5, seed + 3, f, false, 2);
-        } else {
-          sketchPoly([[tx - 4 * s, baseY], [tx + 4 * s, baseY], [tx + 5 * s, baseY - 46 * s], [tx - 5 * s, baseY - 46 * s]], trunk, ink, 2.4, seed, f, false, 2);
-          sketchOval(tx - 16 * s, baseY - 58 * s, 17 * s, 14 * s, 0.2, leafA, ink, 2.4, seed + 1, f, false);
-          sketchOval(tx + 16 * s, baseY - 60 * s, 16 * s, 13 * s, -0.15, leafA, ink, 2.4, seed + 2, f, false);
-          sketchOval(tx, baseY - 74 * s, 20 * s, 16 * s, 0.05, leafB, ink, 2.4, seed + 3, f, false);
+      // Tapered frond blade radiating from a canopy node
+      function frond(cx, cy, ang, len, wid, fill, seed, w = 2.4) {
+        const steps = 4, pts = [];
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps, a = ang + (u - 0.5) * 0.6;
+          pts.push([cx + Math.cos(a) * len * u, cy + Math.sin(a) * len * u - Math.sin(u * Math.PI) * 8]);
         }
+        for (let i = steps; i >= 0; i--) {
+          const u = i / steps, a = ang + (u - 0.5) * 0.6, ws = wid * Math.sin(u * Math.PI) * (i === steps ? 0.1 : 1);
+          pts.push([cx + Math.cos(a) * len * u + Math.cos(a + Math.PI / 2) * ws, cy + Math.sin(a) * len * u + Math.sin(a + Math.PI / 2) * ws]);
+        }
+        sketchPoly(pts, fill, ink, w, seed, f, false, 2);
+      }
+
+      // Far layer: giant soft canopy masses crowding the top and both edges
+      for (let i = 0; i < 9; i++) {
+        const bx = -80 + hash(i * 7.3 + 1) * (W + 160);
+        const by = -60 + hash(i * 17.9 + 2) * 200;
+        const rx = 170 + hash(i * 23.1 + 4) * 160;
+        const ry = 90 + hash(i * 31.7 + 6) * 80;
+        sketchOval(bx, by, rx, ry, (hash(i * 41.3 + 8) - 0.5) * 0.8, far, ink, 2.2, 950 + i * 13, f);
+      }
+      sketchOval(-140, 330, 190, 240, 0.4, far, ink, 2.2, 1080, f);
+      sketchOval(W + 140, 300, 200, 260, -0.35, far, ink, 2.2, 1093, f);
+      sketchOval(W * 0.42, -40, 260, 120, 0.1, far, ink, 2.2, 1106, f);
+
+      // Mid layer: big leaning trunks with branch forks reaching into the canopy
+      for (let i = 0; i < 5; i++) {
+        const tx = 60 + hash(i * 11.7 + 21) * (W - 120);
+        const lean = (hash(i * 19.3 + 22) - 0.5) * 90;
+        const tw = 9 + hash(i * 29.1 + 23) * 8;
+        const topY = 40 + hash(i * 37.7 + 24) * 120;
+        const seed = 1120 + i * 17;
+        sketchPoly([[tx - tw, 700], [tx + tw, 700], [tx + tw * 0.45 + lean * 0.2, topY], [tx - tw * 0.45 + lean * 0.2, topY]], trunk, ink, 2.6, seed, f, false, 4);
+        sketchLine(tx + lean * 0.2, topY + 40, tx + lean * 0.6 + 60, topY + 10, ink, 3.2, seed + 1, f, 3);
+        sketchLine(tx + lean * 0.2, topY + 90, tx + lean * 0.6 - 70, topY + 60, ink, 3.2, seed + 2, f, 3);
+        // Canopy crown: clustered marker ovals + radiating fronds
+        const cy = topY - 10;
+        sketchOval(tx + lean * 0.2 - 30, cy - 10, 74, 52, 0.15, mid, ink, 2.5, seed + 3, f);
+        sketchOval(tx + lean * 0.2 + 34, cy - 24, 62, 46, -0.2, deepC, ink, 2.5, seed + 4, f);
+        sketchOval(tx + lean * 0.2, cy - 44, 70, 40, 0.05, mid, ink, 2.5, seed + 5, f);
+        for (let k = 0; k < 7; k++) {
+          const a = Math.PI + (k / 6) * Math.PI + (hash(seed + k) - 0.5) * 0.4;
+          frond(tx + lean * 0.2, cy - 20, a, 95 + hash(seed + k * 3) * 60, 15 + hash(seed + k * 5) * 9, k % 2 ? mid : deepC, seed + 10 + k);
+        }
+      }
+
+      // Hanging vines with small marker leaves
+      for (let i = 0; i < 6; i++) {
+        const vx = 70 + hash(i * 13.9 + 31) * (W - 140);
+        const vlen = 120 + hash(i * 23.3 + 32) * 220;
+        const seed = 1240 + i * 13;
+        let px = vx, py = -10;
+        for (let sgm = 0; sgm < 5; sgm++) {
+          const nx = vx + Math.sin(sgm * 1.7 + i) * 26;
+          const ny = py + vlen / 5;
+          sketchLine(px, py, nx, ny, ink, 2.2, seed + sgm, f, 2);
+          if (sgm % 2 === 1) sketchOval(nx + (sgm % 4 === 1 ? 10 : -10), ny, 9, 5.5, sgm % 4 === 1 ? 0.5 : -0.5, deepC, ink, 2.0, seed + 40 + sgm, f);
+          px = nx; py = ny;
+        }
+      }
+
+      // Foreground undergrowth: bush clusters, ferns & tall grass along the bottom
+      for (let i = 0; i < 14; i++) {
+        const ux = 20 + hash(i * 17.7 + 41) * (W - 40);
+        const s = 0.8 + hash(i * 27.1 + 42) * 0.9;
+        const uy = 700 + hash(i * 43.7 + 43) * 12;
+        const seed = 1330 + i * 9;
+        if (hash(i * 31.3 + 44) > 0.5) {
+          sketchOval(ux, uy - 22 * s, 30 * s, 22 * s, 0.1, mid, ink, 2.4, seed, f);
+          sketchOval(ux - 24 * s, uy - 12 * s, 22 * s, 16 * s, -0.2, deepC, ink, 2.4, seed + 1, f);
+          sketchOval(ux + 26 * s, uy - 14 * s, 24 * s, 17 * s, 0.25, deepC, ink, 2.4, seed + 2, f);
+          frond(ux, uy - 30 * s, -Math.PI / 2 - 0.5, 60 * s, 11 * s, mid, seed + 3);
+          frond(ux, uy - 30 * s, -Math.PI / 2 + 0.5, 60 * s, 11 * s, mid, seed + 4);
+        } else {
+          for (let k = -2; k <= 2; k++)
+            frond(ux, uy, -Math.PI / 2 + k * 0.42, (54 + hash(seed + k) * 34) * s, 9 * s, k % 2 ? deepC : mid, seed + 10 + k);
+        }
+        sketchLine(ux - 30 * s, uy + 4, ux + 34 * s, uy + 4, ink, 2.0, seed + 30, f, 3);
       }
     }
 
