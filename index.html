@@ -176,6 +176,35 @@
       }
     }
 
+    // Hand-drawn forest backdrop in the same felt-tip marker style (pines + deciduous trees)
+    function drawForest(f) {
+      const ink = holo ? "rgba(255,255,255,0.8)" : "#181818";
+      const leafA = holo ? "#141414" : "#9fb584";
+      const leafB = holo ? "#202020" : "#83996b";
+      const trunk = holo ? "#262626" : "#8a6f4d";
+
+      sketchLine(-10, 648, W + 10, 648, ink, 2.6, 900, f, 10);
+      sketchLine(-10, 664, W + 10, 666, ink, 1.8, 908, f, 10);
+
+      for (let i = 0; i < 12; i++) {
+        const tx = 40 + hash(i * 13.7 + 3) * (W - 80);
+        const s = 0.75 + hash(i * 29.3 + 5) * 0.65;
+        const baseY = 648 + (hash(i * 57.1 + 9) - 0.5) * 10;
+        const seed = 920 + i * 11;
+        if (hash(i * 41.9 + 7) > 0.45) {
+          sketchPoly([[tx - 4 * s, baseY], [tx + 4 * s, baseY], [tx + 2.5 * s, baseY - 52 * s], [tx - 2.5 * s, baseY - 52 * s]], trunk, ink, 2.4, seed, f, false, 2);
+          sketchPoly([[tx - 26 * s, baseY - 34 * s], [tx + 26 * s, baseY - 34 * s], [tx, baseY - 88 * s]], leafA, ink, 2.5, seed + 1, f, false, 2);
+          sketchPoly([[tx - 21 * s, baseY - 62 * s], [tx + 21 * s, baseY - 62 * s], [tx, baseY - 112 * s]], leafA, ink, 2.5, seed + 2, f, false, 2);
+          sketchPoly([[tx - 15 * s, baseY - 88 * s], [tx + 15 * s, baseY - 88 * s], [tx, baseY - 132 * s]], leafB, ink, 2.5, seed + 3, f, false, 2);
+        } else {
+          sketchPoly([[tx - 4 * s, baseY], [tx + 4 * s, baseY], [tx + 5 * s, baseY - 46 * s], [tx - 5 * s, baseY - 46 * s]], trunk, ink, 2.4, seed, f, false, 2);
+          sketchOval(tx - 16 * s, baseY - 58 * s, 17 * s, 14 * s, 0.2, leafA, ink, 2.4, seed + 1, f, false);
+          sketchOval(tx + 16 * s, baseY - 60 * s, 16 * s, 13 * s, -0.15, leafA, ink, 2.4, seed + 2, f, false);
+          sketchOval(tx, baseY - 74 * s, 20 * s, 16 * s, 0.05, leafB, ink, 2.4, seed + 3, f, false);
+        }
+      }
+    }
+
     function sketchOval(cx, cy, rx, ry, rot, fill, ink, w, seed, f, ghost = false) {
       const pts = [];
       for (let i = 0; i < 12; i++) {
@@ -411,6 +440,9 @@
         ctx.fillStyle = "rgba(75, 68, 56, 0.045)";
         for (let i = 0; i < 110; i++) ctx.fillRect(hash(i * 19) * W, hash(i * 31) * H, 2, 2);
       }
+
+      // Hand-drawn forest backdrop behind everything
+      drawForest(boilFrame);
 
       // Patrol paths & draggable dotted ghost waypoints
       if (patrol) {
