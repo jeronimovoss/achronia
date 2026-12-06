@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACHRONIA // Sketch Translation</title>
+<style>
+  :root {
+    --paper: #e2dfd7;
+    --ink: #181818;
+    --accent: #c8373b;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #14130f;
+    color: var(--ink);
+    font-family: "Courier New", ui-monospace, monospace;
+    min-height: 100vh;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: clamp(8px, 2vw, 20px);
+    transition: background 0.25s ease, color 0.25s ease;
+  }
+  /* Holo-Fan (B/W) mode: pure black backdrop, white HUD */
+  body.holo { background: #000000; color: #ffffff; --accent: #ff4d4d; }
+
+  .hud-top {
+    width: 100%;
+    max-width: 1280px;
+    text-align: center;
+    font-size: clamp(10px, 1.6vw, 14px);
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(226, 223, 215, 0.85);
+    padding: 2px 4px;
+    user-select: none;
+  }
+  body.holo .hud-top { color: rgba(255, 255, 255, 0.9); }
+
+  canvas#c {
+    display: block;
+    width: 100%;
+    max-width: 1280px;
+    max-width: min(1280px, 100%);
+    height: auto;
+    aspect-ratio: 1280 / 720;
+    background: var(--paper);
+    border: 3px solid rgba(24, 24, 24, 0.9);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+    border-radius: 4px;
+    touch-action: none;
+    cursor: grab;
+  }
+  canvas#c:active { cursor: grabbing; }
+  body.holo canvas#c { border-color: rgba(255, 255, 255, 0.7); background: #000; }
+
+  .hud-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    max-width: 1280px;
+    padding: 4px;
+  }
+  .hud-bar button {
+    font-family: inherit;
+    font-size: clamp(10px, 1.4vw, 12px);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 8px 14px;
+    background: rgba(226, 223, 215, 0.06);
+    color: rgba(226, 223, 215, 0.85);
+    border: 1.5px solid rgba(226, 223, 215, 0.4);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    white-space: nowrap;
+  }
+  .hud-bar button:hover { background: rgba(226, 223, 215, 0.16); color: #fff; }
+  .hud-bar button.active {
+    background: rgba(226, 223, 215, 0.9);
+    color: #14130f;
+    border-color: rgba(226, 223, 215, 0.9);
+  }
+  body.holo .hud-bar button { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.45); color: rgba(255, 255, 255, 0.85); }
+  body.holo .hud-bar button:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+  body.holo .hud-bar button.active { background: #ffffff; color: #000; border-color: #fff; }
+</style>
+</head>
+<body>
+
+  <div class="hud-top">ACHRONIA // SKETCH TRANSLATION — DRAG CHARACTERS · [SPACE] FIRE</div>
+  <canvas id="c" width="1280" height="720"></canvas>
+  <div class="hud-bar">
+    <button id="btnPatrol">Patrol Walk: OFF</button>
+    <button id="btnShoot">Fire Blaster</button>
+    <button id="btnAutoFire">Auto-Fire: OFF</button>
+    <button id="btnHolo">Holo-Fan (B/W): OFF</button>
+    <label style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:0 4px;">
+      Line Boil
+      <input id="boilRange" type="range" min="0" max="2.5" step="0.1" value="1.1" style="width:76px;accent-color:currentColor;cursor:pointer;" />
+    </label>
+    <button id="btnReset">Reset Pose</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+    const W = 1280, H = 720;
+
+    let patrol = false, autoFire = false, holo = false, boilAmt = 1.1;
+    let t = 0, lastNow = performance.now(), drag = null;
+    let bolts = [], sparks = [];
+
+    // Side-by-side initial composition matching IMG_20261003_102856.jpg (~1.38x height ratio)
+    const INIT_CHARS = () => [
+      { id: "droid", ax: 465, ay: 342, bx: 245, by: 342, x: 465, y: 342, dir: 1, phase: 0, recoil: 0 },
+      { id: "trooper", ax: 765, ay: 452, bx: 1015, by: 452, x: 765, y: 452, dir: 1, phase: 1.5, recoil: 0 }
+    ];
+    let chars = INIT_CHARS();
+
+    // Deterministic hash & 10fps hand-drawn line boil
+    const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+    const boil = (seed, f) => {
+      const a = hash(seed + f * 13) * Math.PI * 2;
+      const r = (hash(seed * 1.7 + f * 7) - 0.5) * 2.3 * boilAmt;
+      return [Math.cos(a) * r, Math.sin(a) * r];
+    };
+
+    // Subdivided felt-tip ink stroke
+    function sketchLine(x1, y1, x2, y2, col, w, seed, f, segs = 4) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = w;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        const [dx, dy] = boil(seed + i * 9, f);
+        const px = x1 + (x2 - x1) * u + dx;
+        const py = y1 + (y2 - y1) * u + dy;
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    // 2-Pass Marker Fill + Felt-Tip Ink Polygon (with organic marker bleed offset)
+    function sketchPoly(pts, fill, ink, w, seed, f, ghost = false, segs = 3) {
+      if (fill && !ghost) {
+        const [bx, by] = boil(seed + 99, f);
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        pts.forEach(([px, py], i) => {
+          const [dx, dy] = boil(seed + i * 5, f);
+          const fx = px + dx * 0.75 + bx * 0.55;
+          const fy = py + dy * 0.75 + by * 0.55;
+          i === 0 ? ctx.moveTo(fx, fy) : ctx.lineTo(fx, fy);
+        });
+        ctx.closePath();
+        ctx.fill();
+      }
+      for (let i = 0; i < pts.length; i++) {
+        const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+        sketchLine(x1, y1, x2, y2, ink, w, seed + i * 17, f, segs);
+      }
+    }
+
+    function sketchOval(cx, cy, rx, ry, rot, fill, ink, w, seed, f, ghost = false) {
+      const pts = [];
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const lx = Math.cos(a) * rx, ly = Math.sin(a) * ry;
+        pts.push([cx + lx * Math.cos(rot) - ly * Math.sin(rot), cy + lx * Math.sin(rot) + ly * Math.cos(rot)]);
+      }
+      sketchPoly(pts, fill, ink, w, seed, f, ghost, 1);
+    }
+
+    // 1. TALL B1 BATTLE DROID (~1.38x taller, ochre/tan #bfa44e, twin white torso cutouts, bulbous knees)
+    function drawDroid(ch, f, ghost = false) {
+      const ink = holo ? "#ffffff" : "#181818";
+      const tan = holo ? "#161616" : "#bfa44e";
+      const paper = holo ? "#000000" : "#e2dfd7";
+      const gunCol = holo ? "#ffffff" : "#181818";
+
+      const stride = patrol && !ghost ? Math.sin(t * 6.5) : 0;
+      const bob = Math.sin(t * 2.8 + ch.phase) * 3;
+      const cx = ghost ? ch.bx : ch.x, cy = (ghost ? ch.by : ch.y) + bob;
+
+      // Articulated knee & foot targets for idle wide stance + patrol stride
+      const lkX = -62 - stride * 24, lkY = 166 - Math.abs(stride) * 6;
+      const lfX = -112 - stride * 42, lfY = 278 - Math.max(0, -stride) * 14;
+      const rkX = 34 + stride * 24, rkY = 164 - Math.abs(stride) * 6;
+      const rfX = 52 + stride * 42, rfY = 284 - Math.max(0, stride) * 14;
+
+      ctx.save();
+      if (ghost) { ctx.globalAlpha = 0.35; ctx.setLineDash([6, 6]); }
+      ctx.translate(cx, cy);
+      ctx.scale(ch.dir, 1);
+
+      // Back (left) leg + bulbous oval knee + wedge foot pointing left
+      sketchPoly([[-28, 56], [lkX - 9, lkY - 6], [lkX + 11, lkY + 4], [-10, 62]], tan, ink, 2.8, 12, f, ghost);
+      sketchPoly([[lkX - 8, lkY + 6], [lfX + 4, lfY - 8], [lfX + 22, lfY - 4], [lkX + 9, lkY + 8]], tan, ink, 2.8, 22, f, ghost);
+      sketchOval(lkX, lkY, 13, 16, 0.35, tan, ink, 2.8, 30, f, ghost);
+      sketchPoly([[lfX + 4, lfY - 12], [lfX - 10, lfY + 14], [lfX + 24, lfY + 12], [lfX + 22, lfY - 8]], tan, ink, 2.8, 38, f, ghost);
+
+      // Front (right) leg + bulbous oval knee + angled droid foot pointing right
+      sketchPoly([[8, 58], [rkX - 11, rkY - 6], [rkX + 12, rkY - 4], [24, 60]], tan, ink, 2.8, 48, f, ghost);
+      sketchPoly([[rkX - 9, rkY + 8], [rfX - 10, rfY - 8], [rfX + 10, rfY - 8], [rkX + 10, rkY + 8]], tan, ink, 2.8, 58, f, ghost);
+      sketchOval(rkX, rkY, 14, 17, -0.15, tan, ink, 2.8, 66, f, ghost);
+      sketchPoly([[rfX - 12, rfY - 10], [rfX - 14, rfY + 14], [rfX + 28, rfY + 18], [rfX + 12, rfY - 6]], tan, ink, 2.8, 74, f, ghost);
+
+      // Pelvis & tapered torso with TWO paper-white negative-space ovals
+      sketchPoly([[-26, 38], [26, 40], [22, 64], [-12, 64], [-14, 54], [-26, 54]], tan, ink, 2.8, 84, f, ghost);
+      sketchPoly([[-44, -92], [24, -88], [28, -46], [22, 24], [-22, 24], [-34, -36]], tan, ink, 2.9, 96, f, ghost);
+      sketchOval(-14, -4, 9, 17, -0.08, paper, ink, 2.6, 110, f, ghost);
+      sketchOval(8, -3, 9, 16, 0.08, paper, ink, 2.6, 118, f, ghost);
+
+      // Slender angled neck, vertical rear flange with 3 hash lines, antenna & sloping snout
+      sketchPoly([[-8, -124], [8, -122], [10, -88], [-12, -88]], tan, ink, 2.8, 128, f, ghost);
+      sketchLine(-14, -158, -14, -196, ink, 3.0, 138, f, 2);
+      sketchPoly([[-22, -162], [-8, -162], [-8, -124], [-22, -124]], tan, ink, 2.6, 146, f, ghost);
+      sketchLine(-18, -156, -18, -130, ink, 1.9, 154, f, 2);
+      sketchLine(-14, -156, -14, -130, ink, 1.9, 158, f, 2);
+      sketchLine(-10, -156, -10, -130, ink, 1.9, 162, f, 2);
+      sketchPoly([[-8, -162], [18, -156], [42, -134], [44, -104], [24, -102], [6, -126], [-8, -126]], tan, ink, 2.9, 170, f, ghost);
+      if (!ghost) {
+        ctx.fillStyle = ink;
+        ctx.beginPath();
+        ctx.ellipse(22, -139, 3.6, 5.2, 0.15, 0, Math.PI * 2);
+        ctx.ellipse(34, -136, 3.2, 4.8, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Rough black E-5 blaster tilted slightly upward right (with recoil kick)
+      const rx = -ch.recoil * 10;
+      sketchPoly([
+        [-52 + rx, -54], [-34 + rx, -62], [38 + rx, -74], [64 + rx, -76], [70 + rx, -66],
+        [58 + rx, -60], [56 + rx, -52], [34 + rx, -50], [28 + rx, -42], [14 + rx, -44],
+        [-18 + rx, -44], [-22 + rx, -38], [-50 + rx, -36]
+      ], gunCol, ink, 2.8, 185, f, ghost, 2);
+
+      // Back (left) arm dropping to sharp elbow, bending 90° right with 2 stacked mechanical claw blocks
+      sketchPoly([[-44, -84], [-66, -34], [-52, -30], [-34, -76]], tan, ink, 2.8, 200, f, ghost);
+      sketchPoly([[-66, -34], [8, -32], [8, -21], [-64, -22]], tan, ink, 2.8, 210, f, ghost);
+      sketchPoly([[-6 + rx, -42], [16 + rx, -42], [16 + rx, -33], [-6 + rx, -33]], tan, ink, 2.5, 220, f, ghost);
+      sketchPoly([[-6 + rx, -33], [16 + rx, -33], [16 + rx, -24], [-6 + rx, -24]], tan, ink, 2.5, 226, f, ghost);
+
+      // Front (right) arm gripping rear trigger area
+      sketchPoly([[12, -78], [26, -38], [38, -42], [24, -78]], tan, ink, 2.8, 234, f, ghost);
+      sketchPoly([[20, -48], [38, -48], [38, -36], [20, -36]], tan, ink, 2.6, 242, f, ghost);
+
+      ctx.restore();
+    }
+
+    // 2. CROUCHED PHASE II CLONE TROOPER (ivory #ebe9e1, sage/olive #bcc29e shading, red badge #c8373b)
+    function drawTrooper(ch, f, ghost = false) {
+      const ink = holo ? "#ffffff" : "#181818";
+      const ivory = holo ? "#111111" : "#ebe9e1";
+      const sage = holo ? "#3a3a3a" : "#bcc29e";
+      const badge = holo ? "#ffffff" : "#c8373b";
+      const gunCol = holo ? "#ffffff" : "#181818";
+
+      const stride = patrol && !ghost ? Math.sin(t * 6.5 + 1.3) : 0;
+      const bob = Math.sin(t * 3.1 + ch.phase) * 2.5;
+      const cx = ghost ? ch.bx : ch.x, cy = (ghost ? ch.by : ch.y) + bob;
+
+      // Lunge stance leg offsets
+      const bKneeX = -56 - stride * 18, bKneeY = 104 - Math.abs(stride) * 5;
+      const bFootX = -88 - stride * 34, bFootY = 186 - Math.max(0, -stride) * 12;
+      const fKneeX = 56 + stride * 18, fKneeY = 98 - Math.abs(stride) * 5;
+      const fFootX = 48 + stride * 34, fFootY = 158 - Math.max(0, stride) * 12;
+
+      ctx.save();
+      if (ghost) { ctx.globalAlpha = 0.35; ctx.setLineDash([6, 6]); }
+      ctx.translate(cx, cy);
+      ctx.scale(ch.dir, 1);
+
+      // Back (left) braced leg with sage shading, double outer black stripe & white boot pointing right
+      sketchPoly([[-28, 36], [bKneeX - 14, bKneeY - 4], [bFootX - 12, bFootY - 6], [bFootX + 16, bFootY - 4], [bKneeX + 14, bKneeY + 8], [-4, 48]], ivory, ink, 3.0, 310, f, ghost);
+      if (!ghost) {
+        sketchPoly([[bKneeX - 8, bKneeY + 4], [bFootX - 8, bFootY - 8], [bFootX + 8, bFootY - 8], [bKneeX + 6, bKneeY + 6]], sage, sage, 0.5, 318, f, false);
+      }
+      // Double vertical outer thigh & shin ink stripes + dark knee accent
+      sketchLine(-24, 46, bKneeX - 6, bKneeY - 6, ink, 2.4, 324, f, 3);
+      sketchLine(-18, 48, bKneeX, bKneeY - 4, ink, 2.4, 328, f, 3);
+      sketchLine(bKneeX - 6, bKneeY + 8, bFootX - 6, bFootY - 10, ink, 2.4, 332, f, 3);
+      sketchLine(bKneeX, bKneeY + 10, bFootX, bFootY - 8, ink, 2.4, 336, f, 3);
+      sketchPoly([[bKneeX - 12, bKneeY - 4], [bKneeX + 8, bKneeY - 2], [bKneeX + 6, bKneeY + 8], [bKneeX - 10, bKneeY + 6]], ink, ink, 2.0, 342, f, ghost);
+      sketchPoly([[bFootX - 12, bFootY - 6], [bFootX - 16, bFootY + 18], [bFootX + 26, bFootY + 26], [bFootX + 32, bFootY + 12], [bFootX + 14, bFootY - 4]], ivory, ink, 3.0, 348, f, ghost);
+
+      // Front (right) lunging leg with curved black knee band, olive-sage shading, shin crease & boot
+      sketchPoly([[4, 34], [fKneeX + 12, fKneeY - 10], [fFootX + 12, fFootY - 6], [fFootX - 14, fFootY - 4], [fKneeX - 16, fKneeY + 8], [-12, 44]], ivory, ink, 3.0, 358, f, ghost);
+      if (!ghost) {
+        sketchPoly([[4, 42], [fKneeX + 6, fKneeY - 8], [fFootX + 6, fFootY - 8], [fFootX - 8, fFootY - 6], [fKneeX - 10, fKneeY + 4]], sage, sage, 0.5, 366, f, false);
+      }
+      sketchPoly([[fKneeX - 14, fKneeY - 6], [fKneeX + 12, fKneeY - 12], [fKneeX + 14, fKneeY], [fKneeX - 12, fKneeY + 4]], ink, ink, 2.2, 372, f, ghost);
+      sketchLine(fKneeX - 2, fKneeY + 8, fFootX - 4, fFootY - 8, ink, 2.2, 378, f, 3);
+      sketchPoly([[fFootX - 14, fFootY - 4], [fFootX - 20, fFootY + 14], [fFootX + 34, fFootY + 18], [fFootX + 36, fFootY + 6], [fFootX + 12, fFootY - 6]], ivory, ink, 3.0, 384, f, ghost);
+
+      // Pelvis / codpiece armor + bold black inner-thigh/groin shadow patch on right
+      sketchPoly([[-32, 22], [28, 22], [22, 48], [-4, 52], [-28, 44]], ivory, ink, 3.0, 394, f, ghost);
+      sketchPoly([[6, 22], [26, 22], [18, 48], [2, 46]], ink, ink, 2.0, 402, f, ghost);
+
+      // Broad chest armor, sage flank shading, black shoulder straps, red oval badge & twin chest dots
+      sketchPoly([[-44, -64], [34, -64], [36, 18], [-34, 22]], ivory, ink, 3.1, 412, f, ghost);
+      if (!ghost) {
+        sketchPoly([[22, -56], [34, -56], [34, 16], [18, 16]], sage, sage, 0.5, 420, f, false);
+        sketchPoly([[-34, -4], [34, -4], [32, 18], [-32, 20]], sage, sage, 0.5, 425, f, false);
+      }
+      // Black waist/belt undersuit gap & shoulder pauldrons
+      sketchPoly([[-34, 16], [34, 14], [32, 24], [-32, 24]], ink, ink, 2.0, 430, f, ghost);
+      sketchPoly([[-46, -64], [-26, -66], [-24, -36], [-46, -42]], ink, ink, 2.4, 436, f, ghost);
+      sketchPoly([[18, -64], [34, -62], [38, -34], [24, -34]], ink, ink, 2.4, 442, f, ghost);
+      // Crimson-red oval chest badge (viewer's right) & two small black ink dots (viewer's left)
+      sketchOval(16, -34, 8.5, 10.5, -0.1, badge, ink, 2.5, 450, f, ghost);
+      if (!ghost) {
+        ctx.fillStyle = ink;
+        ctx.beginPath();
+        ctx.arc(-16, -32, 2.8, 0, Math.PI * 2);
+        ctx.arc(-6, -29, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Phase II Clone Helmet: rounded dome, olive crest fin, bold T-visor, left cheek shadow, 3 chin pods
+      sketchPoly([[-10, -134], [4, -134], [6, -120], [-12, -120]], sage, ink, 2.6, 460, f, ghost);
+      sketchPoly([[-28, -118], [-14, -124], [12, -124], [26, -112], [28, -74], [14, -64], [-18, -64], [-28, -76]], ivory, ink, 3.0, 468, f, ghost);
+      sketchPoly([[-28, -104], [-20, -104], [-18, -76], [-26, -78]], ink, ink, 2.0, 478, f, ghost);
+      // T-visor brow slit + vertical nose/frown bridge
+      sketchPoly([[-24, -102], [24, -100], [24, -93], [-24, -95]], ink, ink, 2.0, 484, f, ghost);
+      sketchPoly([[-3, -95], [4, -95], [8, -74], [-7, -74]], ink, ink, 2.0, 490, f, ghost);
+      sketchOval(-14, -68, 4.5, 4.2, 0, ivory, ink, 2.3, 496, f, ghost);
+      sketchOval(-3, -67, 4.5, 4.2, 0, ivory, ink, 2.3, 502, f, ghost);
+      sketchOval(8, -68, 4.5, 4.2, 0, ivory, ink, 2.3, 508, f, ghost);
+
+      // Left (viewer-left) upper arm with black horizontal band & forearm reaching across to barrel
+      sketchPoly([[-52, -52], [-34, -52], [-36, 4], [-54, 2]], ivory, ink, 2.9, 516, f, ghost);
+      sketchPoly([[-53, -34], [-35, -34], [-35, -24], [-53, -24]], ink, ink, 2.0, 522, f, ghost);
+      sketchPoly([[-54, 2], [22, 6], [22, 20], [-50, 18]], ivory, ink, 2.9, 528, f, ghost);
+
+      // Thick, rough, jagged black blaster held low at waist/hip pointing forward & slightly down
+      const rx = -ch.recoil * 10;
+      sketchPoly([
+        [-10 + rx, -2], [18 + rx, -8], [58 + rx, -2], [116 + rx, 10], [122 + rx, 18],
+        [114 + rx, 24], [124 + rx, 28], [120 + rx, 36], [96 + rx, 34], [92 + rx, 44],
+        [80 + rx, 42], [78 + rx, 30], [28 + rx, 22], [18 + rx, 34], [6 + rx, 32], [-8 + rx, 14]
+      ], gunCol, ink, 2.9, 538, f, ghost, 2);
+
+      // Black-armored right elbow/forearm gripping rear of blaster
+      sketchPoly([[20, -34], [38, -32], [36, 16], [16, 16]], ink, ink, 2.6, 552, f, ghost);
+
+      ctx.restore();
+    }
+
+    // Fire a volley of dashed laser bolts from both character muzzles
+    function triggerFire() {
+      chars.forEach((ch) => {
+        ch.recoil = 1.0;
+        const isDroid = ch.id === "droid";
+        const mx = ch.x + ch.dir * (isDroid ? 72 : 124);
+        const my = ch.y + (isDroid ? -68 : 22);
+        const vx = ch.dir * 760;
+        const vy = isDroid ? -95 : 115;
+        const col = isDroid ? "red" : "blue";
+        bolts.push({ x: mx, y: my, vx, vy, col, life: 1.4 });
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.random() - 0.5) * 1.4 + (ch.dir > 0 ? 0 : Math.PI);
+          const sp = 90 + Math.random() * 190;
+          sparks.push({ x: mx, y: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, col, life: 0.24 });
+        }
+      });
+    }
+
+    // Main 60fps loop with quantized 10fps line boil
+    function render(now) {
+      const dt = Math.min(0.05, (now - lastNow) / 1000);
+      lastNow = now;
+      t += dt;
+      const boilFrame = Math.floor(t * 10);
+
+      // Auto-fire timer
+      if (autoFire && Math.floor((t - dt) * 2.4) !== Math.floor(t * 2.4)) triggerFire();
+
+      // Update recoil decay & patrol walk between A and B
+      chars.forEach((ch) => {
+        ch.recoil = Math.max(0, ch.recoil - dt * 5.5);
+        if (patrol) {
+          const u = (Math.sin(t * 1.55 + ch.phase) + 1) * 0.5;
+          const nx = ch.ax + (ch.bx - ch.ax) * u;
+          const ny = ch.ay + (ch.by - ch.ay) * u;
+          if (Math.abs(nx - ch.x) > 0.2) ch.dir = nx >= ch.x ? 1 : -1;
+          ch.x = nx;
+          ch.y = ny;
+        }
+      });
+
+      // Warm paper background (#e2dfd7) or pure black Holo-Fan mode
+      ctx.fillStyle = holo ? "#000000" : "#e2dfd7";
+      ctx.fillRect(0, 0, W, H);
+      if (!holo) {
+        ctx.fillStyle = "rgba(75, 68, 56, 0.045)";
+        for (let i = 0; i < 110; i++) ctx.fillRect(hash(i * 19) * W, hash(i * 31) * H, 2, 2);
+      }
+
+      // Patrol paths & draggable dotted ghost waypoints
+      if (patrol) {
+        chars.forEach((ch, idx) => {
+          sketchLine(ch.ax, ch.ay, ch.bx, ch.by, holo ? "rgba(255,255,255,0.45)" : "rgba(24,24,24,0.38)", 2, 600 + idx * 20, boilFrame, 8);
+          ch.id === "droid" ? drawDroid(ch, boilFrame, true) : drawTrooper(ch, boilFrame, true);
+        });
+      }
+
+      // Draw both redesigned characters
+      drawDroid(chars[0], boilFrame, false);
+      drawTrooper(chars[1], boilFrame, false);
+
+      // Update & draw laser bolts + muzzle/impact sparks
+      bolts = bolts.filter((b) => {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.life -= dt;
+        const c = holo ? (b.col === "red" ? "#ff4d4d" : "#38bdf8") : (b.col === "red" ? "#c8373b" : "#2563eb");
+        const len = 0.042;
+        sketchLine(b.x, b.y, b.x - b.vx * len, b.y - b.vy * len, c, 5.2, Math.floor(b.x), boilFrame, 2);
+        return b.life > 0 && b.x > -80 && b.x < W + 80;
+      });
+
+      sparks = sparks.filter((s) => {
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.life -= dt;
+        const c = holo ? (s.col === "red" ? "#ff4d4d" : "#38bdf8") : (s.col === "red" ? "#c8373b" : "#2563eb");
+        sketchLine(s.x, s.y, s.x - s.vx * 0.03, s.y - s.vy * 0.03, c, 3.2, Math.floor(s.y * 3), boilFrame, 1);
+        return s.life > 0;
+      });
+
+      requestAnimationFrame(render);
+    }
+
+    // Direct pointer dragging for characters & patrol ghost waypoints
+    function toCanvas(e) {
+      const r = canvas.getBoundingClientRect();
+      const s = Math.min(r.width / W, r.height / H);
+      return [(e.clientX - r.left - (r.width - W * s) / 2) / s, (e.clientY - r.top - (r.height - H * s) / 2) / s];
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      const [px, py] = toCanvas(e);
+      for (const ch of chars) {
+        if (patrol && Math.hypot(px - ch.bx, py - ch.by) < 110) { drag = { ch, key: "b", ox: px - ch.bx, oy: py - ch.by }; break; }
+        if (Math.hypot(px - ch.x, py - ch.y) < 135) { drag = { ch, key: "a", ox: px - ch.x, oy: py - ch.y }; break; }
+      }
+      if (drag) canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const [px, py] = toCanvas(e);
+      if (drag.key === "b") { drag.ch.bx = px - drag.ox; drag.ch.by = py - drag.oy; }
+      else { drag.ch.x = drag.ch.ax = px - drag.ox; drag.ch.y = drag.ch.ay = py - drag.oy; }
+    });
+
+    canvas.addEventListener("pointerup", () => { drag = null; });
+    window.addEventListener("keydown", (e) => { if (e.code === "Space") { e.preventDefault(); triggerFire(); } });
+
+    // Minimal monochrome HUD bindings
+    const toggleBtn = (id, label, get, set) => {
+      const el = document.getElementById(id);
+      el.onclick = () => { set(!get()); el.classList.toggle("active", get()); el.textContent = `${label}: ${get() ? "ON" : "OFF"}`; };
+    };
+    toggleBtn("btnPatrol", "Patrol Walk", () => patrol, (v) => (patrol = v));
+    document.getElementById("btnShoot").onclick = triggerFire;
+    toggleBtn("btnAutoFire", "Auto-Fire", () => autoFire, (v) => (autoFire = v));
+    toggleBtn("btnHolo", "Holo-Fan (B/W)", () => holo, (v) => { holo = v; document.body.classList.toggle("holo", holo); });
+    document.getElementById("boilRange").oninput = (e) => { boilAmt = parseFloat(e.target.value); };
+    document.getElementById("btnReset").onclick = () => { chars = INIT_CHARS(); bolts = []; sparks = []; };
+
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
