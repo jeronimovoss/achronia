@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACHRONIA // Portfolio eBook</title>
+<style>
+  :root {
+    --paper: #e2dfd7;
+    --paper-deep: #d6d2c6;
+    --ink: #181818;
+    --ink-soft: rgba(24, 24, 24, 0.65);
+    --accent: #c8373b;
+    --backdrop: #14130f;
+  }
+  body.holo {
+    --paper: #0a0a0a;
+    --paper-deep: #111111;
+    --ink: #f2f2f2;
+    --ink-soft: rgba(255, 255, 255, 0.6);
+    --accent: #ff4d4d;
+    --backdrop: #000000;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+    background: var(--backdrop);
+    font-family: "Courier New", ui-monospace, monospace;
+    color: var(--ink);
+    overflow: hidden;
+  }
+  .stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    min-height: 100vh;
+    padding: clamp(10px, 2.5vw, 28px);
+  }
+  .hud-top, .hud-bottom {
+    width: 100%;
+    max-width: 960px;
+    text-align: center;
+    font-size: clamp(9px, 1.5vw, 12px);
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(226, 223, 215, 0.85);
+    user-select: none;
+  }
+  body.holo .hud-top, body.holo .hud-bottom { color: rgba(255, 255, 255, 0.85); }
+  .hud-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+  .hud-bottom button {
+    font-family: inherit;
+    font-size: clamp(9px, 1.4vw, 11px);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 8px 14px;
+    background: rgba(226, 223, 215, 0.06);
+    color: rgba(226, 223, 215, 0.85);
+    border: 1.5px solid rgba(226, 223, 215, 0.4);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  .hud-bottom button:hover { background: rgba(226, 223, 215, 0.16); color: #fff; }
+  body.holo .hud-bottom button {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.45);
+    color: rgba(255, 255, 255, 0.85);
+  }
+  body.holo .hud-bottom button:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+
+  /* ---------- Book viewport ---------- */
+  .book {
+    position: relative;
+    width: min(960px, 100%);
+    aspect-ratio: 16 / 10;
+    perspective: 2200px;
+  }
+  .page {
+    position: absolute;
+    inset: 0;
+    background:
+      repeating-linear-gradient(0deg, transparent 0 27px, var(--ink-soft) 27px 28px);
+    background-color: var(--paper);
+    background-blend-mode: normal;
+    background-size: 100% 28px;
+    background-position: 0 6px;
+    border: 3px solid var(--ink);
+    border-radius: 4px;
+    box-shadow: 0 14px 44px rgba(0, 0, 0, 0.55);
+    padding: clamp(18px, 4vw, 46px) clamp(18px, 5vw, 60px);
+    overflow: hidden;
+    backface-visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+  }
+  body.holo .page { border-color: rgba(255, 255, 255, 0.75); background-color: var(--paper); }
+  .page.active {
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 2;
+    animation: pageIn 0.55s cubic-bezier(0.22, 0.9, 0.3, 1) both;
+  }
+  .page.leaving {
+    opacity: 1;
+    z-index: 1;
+    animation: pageOut 0.45s cubic-bezier(0.6, 0, 0.8, 0.4) both;
+  }
+  @keyframes pageIn {
+    from { transform: rotateY(-14deg) translateX(9%) scale(0.94); opacity: 0; }
+    to   { transform: rotateY(0) translateX(0) scale(1); opacity: 1; }
+  }
+  @keyframes pageOut {
+    from { transform: rotateY(0) translateX(0) scale(1); opacity: 1; }
+    to   { transform: rotateY(10deg) translateX(-9%) scale(0.94); opacity: 0; }
+  }
+  .page.back.active { animation-name: pageInBack; }
+  .page.back.leaving { animation-name: pageOutBack; }
+  @keyframes pageInBack {
+    from { transform: rotateY(14deg) translateX(-9%) scale(0.94); opacity: 0; }
+    to   { transform: rotateY(0) translateX(0) scale(1); opacity: 1; }
+  }
+  @keyframes pageOutBack {
+    from { transform: rotateY(0) translateX(0) scale(1); opacity: 1; }
+    to   { transform: rotateY(-10deg) translateX(9%) scale(0.94); opacity: 0; }
+
+  }
+  /* corner fold */
+  .page::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 0;
+    height: 0;
+    border-style: solid;
+    border-width: 0 0 34px 34px;
+    border-color: transparent transparent var(--paper-deep) transparent;
+    filter: drop-shadow(-3px -3px 3px rgba(0, 0, 0, 0.18));
+  }
+
+  .folio {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+  }
+
+  /* ---------- Reveal animations on page enter ---------- */
+  .page .rv {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  .page.active .rv {
+    animation: rv 0.6s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+  }
+  .page.active .rv.d1 { animation-delay: 0.12s; }
+  .page.active .rv.d2 { animation-delay: 0.24s; }
+  .page.active .rv.d3 { animation-delay: 0.36s; }
+  .page.active .rv.d4 { animation-delay: 0.48s; }
+  .page.active .rv.d5 { animation-delay: 0.6s; }
+  .page.active .rv.d6 { animation-delay: 0.72s; }
+  @keyframes rv { to { opacity: 1; transform: translateY(0); } }
+
+  .draw path, .draw line, .draw circle, .draw rect, .draw polyline {
+    stroke-dasharray: var(--len, 900);
+    stroke-dashoffset: var(--len, 900);
+  }
+  .page.active .draw path,
+  .page.active .draw line,
+  .page.active .draw circle,
+  .page.active .draw rect,
+  .page.active .draw polyline {
+    animation: draw 1.6s cubic-bezier(0.4, 0, 0.2, 1) 0.25s both;
+  }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  /* ---------- Typography ---------- */
+  .kicker {
+    font-size: clamp(9px, 1.4vw, 12px);
+    font-weight: 700;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 10px;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(28px, 6.2vw, 64px);
+    line-height: 1.02;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  h2 {
+    margin: 0 0 6px;
+    font-size: clamp(18px, 3.4vw, 34px);
+    line-height: 1.1;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .rule {
+    height: 3px;
+    width: 72px;
+    background: var(--accent);
+    border: none;
+    margin: 14px 0 18px;
+    transform-origin: left;
+  }
+  .page.active .rule { animation: rv 0.6s ease 0.2s both, grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both; }
+  @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  p.lede {
+    margin: 0 0 14px;
+    font-size: clamp(12px, 1.9vw, 17px);
+    line-height: 1.65;
+    color: var(--ink);
+    max-width: 62ch;
+  }
+  p.small {
+    margin: 0;
+    font-size: clamp(10px, 1.5vw, 13px);
+    line-height: 1.7;
+    color: var(--ink-soft);
+    max-width: 64ch;
+  }
+  .boil { animation: boil 0.35s steps(2) infinite; display: inline-block; }
+  @keyframes boil {
+    0% { transform: translate(0, 0) rotate(0deg); }
+    50% { transform: translate(0.6px, -0.7px) rotate(0.35deg); }
+    100% { transform: translate(-0.5px, 0.6px) rotate(-0.3deg); }
+  }
+
+  /* ---------- Cover ---------- */
+  .cover { align-items: center; justify-content: center; text-align: center; }
+  .cover .frame { position: absolute; inset: clamp(10px, 2.4vw, 26px); pointer-events: none; }
+  .cover .frame svg { width: 100%; height: 100%; }
+  .cover h1 { font-size: clamp(34px, 8vw, 84px); }
+  .cover .sub {
+    margin-top: 16px;
+    font-size: clamp(10px, 1.7vw, 14px);
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+  }
+  .cover .open-hint {
+    margin-top: 34px;
+    font-size: clamp(10px, 1.5vw, 13px);
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+  .cover .stamp {
+    position: absolute;
+    top: clamp(16px, 3.4vw, 38px);
+    right: clamp(16px, 3.4vw, 38px);
+    width: clamp(64px, 12vw, 104px);
+    opacity: 0.9;
+  }
+
+  /* ---------- Project cards ---------- */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+    margin-top: 6px;
+  }
+  .card {
+    border: 2px solid var(--ink);
+    border-radius: 3px;
+    padding: 14px 16px;
+    background: rgba(24, 24, 24, 0.03);
+    transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+  }
+  body.holo .card { border-color: rgba(255, 255, 255, 0.6); background: rgba(255, 255, 255, 0.04); }
+  .card:hover {
+    transform: translateY(-4px);
+    box-shadow: 5px 6px 0 var(--accent);
+    background: rgba(24, 24, 24, 0.06);
+  }
+  body.holo .card:hover { background: rgba(255, 255, 255, 0.08); box-shadow: 5px 6px 0 var(--accent); }
+  .card h3 {
+    margin: 0 0 6px;
+    font-size: clamp(12px, 1.8vw, 15px);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .card p { margin: 0; font-size: clamp(10px, 1.4vw, 12.5px); line-height: 1.6; color: var(--ink-soft); }
+  .card .tag {
+    display: inline-block;
+    margin-top: 10px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 2px;
+    padding: 2px 7px;
+  }
+
+  /* ---------- Timeline ---------- */
+  .timeline { list-style: none; margin: 8px 0 0; padding: 0; }
+  .timeline li {
+    position: relative;
+    padding: 0 0 16px 26px;
+    border-left: 2px solid var(--ink);
+    margin-left: 6px;
+  }
+  body.holo .timeline li { border-left-color: rgba(255, 255, 255, 0.6); }
+  .timeline li:last-child { padding-bottom: 0; }
+  .timeline li::before {
+    content: "";
+    position: absolute;
+    left: -7px;
+    top: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--paper);
+  }
+  body.holo .timeline li::before { border-color: var(--paper); }
+  .timeline .when {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .timeline .what { font-size: clamp(11px, 1.7vw, 14px); font-weight: 700; letter-spacing: 0.04em; margin-top: 2px; }
+  .timeline .why { font-size: clamp(10px, 1.4vw, 12.5px); color: var(--ink-soft); line-height: 1.55; margin-top: 2px; }
+
+  /* ---------- End / contact ---------- */
+  .end { align-items: center; justify-content: center; text-align: center; }
+  .links { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 22px; }
+  .links a {
+    font-size: clamp(10px, 1.4vw, 12px);
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink);
+    text-decoration: none;
+    border: 2px solid var(--ink);
+    border-radius: 3px;
+    padding: 10px 16px;
+    transition: all 0.2s ease;
+  }
+  body.holo .links a { color: #fff; border-color: rgba(255, 255, 255, 0.7); }
+  .links a:hover { background: var(--accent); border-color: var(--accent); color: #fff; transform: translateY(-3px); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.3); }
+
+  /* ---------- Nav ---------- */
+  .nav-arrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 5;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 2px solid rgba(226, 223, 215, 0.5);
+    background: rgba(20, 19, 15, 0.55);
+    color: rgba(226, 223, 215, 0.9);
+    font-size: 18px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    user-select: none;
+  }
+  .nav-arrow:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .nav-arrow.prev { left: -8px; }
+  .nav-arrow.next { right: -8px; }
+  .nav-arrow:disabled { opacity: 0.25; pointer-events: none; }
+
+  .dots { display: flex; gap: 8px; align-items: center; }
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(226, 223, 215, 0.55);
+    background: transparent;
+    cursor: pointer;
+    padding: 0;
+    transition: all 0.2s ease;
+  }
+  .dot.on { background: var(--accent); border-color: var(--accent); transform: scale(1.25); }
+
+  .progress {
+    width: min(960px, 100%);
+    height: 4px;
+    background: rgba(226, 223, 215, 0.14);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  body.holo .progress { background: rgba(255, 255, 255, 0.14); }
+  .progress .fill {
+    height: 100%;
+    width: 0;
+    background: var(--accent);
+    transition: width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  }
+  @media (max-width: 620px) {
+    .book { aspect-ratio: 4 / 5; }
+    .nav-arrow.prev { left: -4px; }
+    .nav-arrow.next { right: -4px; }
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="hud-top">ACHRONIA // PORTFOLIO EBOOK &mdash; ANIMATED EDITION</div>
+
+    <div class="book" id="book">
+
+      <!-- PAGE 0 : COVER -->
+      <section class="page cover active">
+        <div class="frame draw">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+            <rect x="1.5" y="1.5" width="97" height="97" fill="none" stroke="var(--accent)" stroke-width="0.6" style="--len: 420"/>
+          </svg>
+        </div>
+        <svg class="stamp draw" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="44" fill="none" stroke="var(--accent)" stroke-width="3" style="--len: 280"/>
+          <circle cx="50" cy="50" r="34" fill="none" stroke="var(--accent)" stroke-width="1.5" style="--len: 220"/>
+          <text x="50" y="46" text-anchor="middle" font-size="16" font-weight="bold" fill="var(--accent)" font-family="Courier New, monospace">EST.</text>
+          <text x="50" y="64" text-anchor="middle" font-size="13" font-weight="bold" fill="var(--accent)" font-family="Courier New, monospace">2021</text>
+        </svg>
+        <p class="kicker rv">Ein animiertes eBook</p>
+        <h1 class="rv d1">ACHRO<span class="boil">N</span>IA</h1>
+        <p class="sub rv d2">Sketch Translation &middot; AR &middot; Experimente</p>
+        <p class="open-hint rv d3">&darr; Bl&auml;ttern mit Pfeiltasten oder Klick</p>
+      </section>
+
+      <!-- PAGE 1 : ABOUT -->
+      <section class="page">
+        <span class="folio">02 / 08</span>
+        <p class="kicker rv">Kapitel 01 &mdash; &Uuml;ber</p>
+        <h2 class="rv d1">Zeichnungen, die<br>lebendig werden</h2>
+        <hr class="rule">
+        <p class="lede rv d2">ACHRONIA ist ein Labor f&uuml;r die &Uuml;bersetzung von analogen Skizzen in interaktive, animierte Welten &mdash; gebaut aus Linien, die sichtbar atmen.</p>
+        <p class="small rv d3">Jedes Projekt in diesem Buch folgt derselben Frage: Was passiert, wenn eine grob gezeichnete Figur anf&auml;ngt zu laufen, zu schie&szlig;en und zu reagieren? Die Antwort entstand in einer Reihe von Experimenten &mdash; von Canvas-Engines &uuml;ber Marker-basiertes AR bis hin zu ortsbezogenen AR-Erlebnissen im Stadtraum.</p>
+        <svg class="draw rv d4" style="margin-top:auto; width:min(340px,70%);" viewBox="0 0 340 110">
+          <path d="M8,90 C60,20 120,110 170,55 C220,5 280,95 332,40" fill="none" stroke="var(--ink)" stroke-width="2.5" style="--len: 620"/>
+          <path d="M8,100 C70,45 130,120 185,70 C240,25 300,105 332,65" fill="none" stroke="var(--accent)" stroke-width="1.6" style="--len: 560"/>
+        </svg>
+      </section>
+
+      <!-- PAGE 2 : PROJECTS OVERVIEW -->
+      <section class="page">
+        <span class="folio">03 / 08</span>
+        <p class="kicker rv">Kapitel 02 &mdash; Projekte</p>
+        <h2 class="rv d1">Vier Experimente</h2>
+        <hr class="rule">
+        <div class="cards">
+          <div class="card rv d2">
+            <h3>Sketch Translation</h3>
+            <p>Grobe Skizzen werden in Echtzeit zu laufenden, schie&szlig;enden Figuren &mdash; mit Line-Boil-Renderstil und Holo-Modus.</p>
+            <span class="tag">Canvas Engine</span>
+          </div>
+          <div class="card rv d3">
+            <h3>AR Museum</h3>
+            <p>Web-basierte AR-Galerie: digitale Exponate erscheinen per Smartphone mitten im Raum.</p>
+            <span class="tag">WebXR / AR.js</span>
+          </div>
+          <div class="card rv d4">
+            <h3>Location AR</h3>
+            <p>Ortsverankerte AR-Objekte, die im Freien an Koordinaten gebunden sind &mdash; ein begehbares Skizzenbuch.</p>
+            <span class="tag">Geo AR</span>
+          </div>
+          <div class="card rv d5">
+            <h3>Marker Studies</h3>
+            <p>Serie schneller Marker-Prototypen: Erkennung, Stabilit&auml;t und Reaktion unter Echtzeitbedingungen getestet.</p>
+            <span class="tag">Prototyping</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 3 : FEATURED -->
+      <section class="page">
+        <span class="folio">04 / 08</span>
+        <p class="kicker rv">Kapitel 03 &mdash; Fokus</p>
+        <h2 class="rv d1">Sketch Translation<br>Engine</h2>
+        <hr class="rule">
+        <p class="lede rv d2">Das Kernst&uuml;ck: Ein Canvas-System, das handgezeichnete Silhouetten in spielbare Charaktere &uuml;bersetzt &mdash; mit Drag-Interaktion, Patrouillen-Lauf und Blaster-Feuer.</p>
+        <ul class="timeline">
+          <li class="rv d3"><span class="when">Schritt 01</span><div class="what">Skizze erfassen</div><div class="why">Zeichnung wird als Silhouette in die Engine geladen.</div></li>
+          <li class="rv d4"><span class="when">Schritt 02</span><div class="what">Line Boil anwenden</div><div class="why">Jeder Frame jittert die Linien &mdash; die Zeichnung „kocht&quot; wie im Retro-Trickfilm.</div></li>
+          <li class="rv d5"><span class="when">Schritt 03</span><div class="what">Verhalten zuweisen</div><div class="why">Laufen, Zielen, Feuern &mdash; per Drag und Tastendruck steuerbar.</div></li>
+        </ul>
+      </section>
+
+      <!-- PAGE 4 : TIMELINE -->
+      <section class="page">
+        <span class="folio">05 / 08</span>
+        <p class="kicker rv">Kapitel 04 &mdash; Verlauf</p>
+        <h2 class="rv d1">Zeitstrahl</h2>
+        <hr class="rule">
+        <ul class="timeline">
+          <li class="rv d2"><span class="when">2021</span><div class="what">Erste Marker-Experimente</div><div class="why">Kleine Prototypen pr&uuml;fen, wie zuverl&auml;ssig Marker im Browser erkannt werden.</div></li>
+          <li class="rv d3"><span class="when">2021</span><div class="what">AR-Museum &amp; Location AR</div><div class="why">Vom Tisch in den Raum: virtuelle Exponate und ortsgebundene Skizzen.</div></li>
+          <li class="rv d4"><span class="when">2026</span><div class="what">ACHRONIA Sketch Translation</div><div class="why">Die Erfahrungen verdichten sich zu einer interaktiven Skizzen-Engine mit Animationsstil.</div></li>
+          <li class="rv d5"><span class="when">Jetzt</span><div class="what">Dieses eBook</div><div class="why">Das Portfolio selbst wird zum Exponat &mdash; animiert, bl&auml;tterbar, lebendig.</div></li>
+        </ul>
+      </section>
+
+      <!-- PAGE 5 : PROCESS -->
+      <section class="page">
+        <span class="folio">06 / 08</span>
+        <p class="kicker rv">Kapitel 05 &mdash; Methode</p>
+        <h2 class="rv d1">Vom Krissel<br>zum Code</h2>
+        <hr class="rule">
+        <div class="cards">
+          <div class="card rv d2">
+            <h3>Beobachten</h3>
+            <p>Wie bewegt sich eine gezeichnete Linie nat&uuml;rlich? Referenz aus klassischem Trickfilm: kontinuierliches Wackeln gibt Leben.</p>
+          </div>
+          <div class="card rv d3">
+            <h3>Prototypisieren</h3>
+            <p>Kleine, wegwerfbare Builds statt gro&szlig;er Entw&uuml;rfe &mdash; jede Woche ein neues Experiment, jedes mit eigenem Repo.</p>
+          </div>
+          <div class="card rv d4">
+            <h3>Verdichten</h3>
+            <p>Was &uuml;berlebt, flie&szlig;t in die Engine ein: Renderstil, Interaktion, Verhalten &mdash; bis die Skizze zur Figur wird.</p>
+          </div>
+        </div>
+        <svg class="draw rv d5" style="margin-top:auto; align-self:center; width:min(300px,70%);" viewBox="0 0 300 80">
+          <circle cx="40" cy="40" r="26" fill="none" stroke="var(--ink)" stroke-width="2.5" style="--len: 170"/>
+          <line x1="70" y1="40" x2="150" y2="40" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 5" style="--len: 90"/>
+          <circle cx="185" cy="40" r="26" fill="none" stroke="var(--ink)" stroke-width="2.5" style="--len: 170"/>
+          <line x1="215" y1="40" x2="265" y2="40" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 5" style="--len: 60"/>
+          <path d="M268,40 l14,-12 v24 z" fill="var(--accent)"/>
+        </svg>
+      </section>
+
+      <!-- PAGE 6 : NUMBERS -->
+      <section class="page">
+        <span class="folio">07 / 08</span>
+        <p class="kicker rv">Kapitel 06 &mdash; Zahlen</p>
+        <h2 class="rv d1">In K&uuml;rze</h2>
+        <hr class="rule">
+        <div class="cards">
+          <div class="card rv d2"><h3 style="font-size:clamp(22px,4vw,40px); color:var(--accent);">9+</h3><p>&Ouml;ffentliche Repositories mit AR-, Marker- und Canvas-Experimenten.</p></div>
+          <div class="card rv d3"><h3 style="font-size:clamp(22px,4vw,40px); color:var(--accent);">2</h3><p>AR-Modalit&auml;ten erforscht: Marker-basiert und ortsverankert.</p></div>
+          <div class="card rv d4"><h3 style="font-size:clamp(22px,4vw,40px); color:var(--accent);">100%</h3><p>Browserbasiert &mdash; kein Install, alles l&auml;uft direkt im Web.</p></div>
+        </div>
+        <p class="small rv d5" style="margin-top:auto;">Alle Projekte sind Open Source auf GitHub sichtbar und k&ouml;nnen direkt im Browser ausprobiert werden.</p>
+      </section>
+
+      <!-- PAGE 7 : END / CONTACT -->
+      <section class="page end">
+        <span class="folio">08 / 08</span>
+        <p class="kicker rv">Schlusskapitel</p>
+        <h2 class="rv d1">Danke f&uuml;r&rsquo;s<br>Bl&auml;ttern</h2>
+        <hr class="rule" style="margin-inline:auto;">
+        <p class="lede rv d2" style="max-width:46ch;">Dieses Buch wurde vollautomatisch aus Linien, Timing und Neugier gebaut &mdash; komplett in einer einzigen HTML-Datei.</p>
+        <div class="links rv d3">
+          <a href="https://github.com/jeronimovoss" target="_blank" rel="noopener">GitHub</a>
+          <a href="index.html" rel="noopener">Sketch Demo</a>
+        </div>
+        <p class="open-hint rv d4" style="margin-top:28px; font-size:clamp(10px,1.5vw,13px); font-weight:700; letter-spacing:0.2em; text-transform:uppercase; animation:pulse 1.6s ease-in-out infinite;">&larr; Zur&uuml;ck zum Anfang</p>
+      </section>
+
+      <button class="nav-arrow prev" id="prev" aria-label="Vorherige Seite">&#8592;</button>
+      <button class="nav-arrow next" id="next" aria-label="Nächste Seite">&#8594;</button>
+    </div>
+
+    <div class="progress"><div class="fill" id="fill"></div></div>
+
+    <div class="hud-bottom">
+      <button id="btnHolo">Holo (B/W): OFF</button>
+      <button id="btnRestart">Zum Anfang</button>
+      <div class="dots" id="dots"></div>
+      <span id="pageLabel" style="font-size:10px;font-weight:700;letter-spacing:0.16em;color:rgba(226,223,215,0.7);">01 / 08</span>
+    </div>
+  </div>
+
+<script>
+  const pages = Array.from(document.querySelectorAll(".page"));
+  const total = pages.length;
+  let current = 0;
+  let animating = false;
+
+  const prevBtn = document.getElementById("prev");
+  const nextBtn = document.getElementById("next");
+  const fill = document.getElementById("fill");
+  const pageLabel = document.getElementById("pageLabel");
+  const dotsWrap = document.getElementById("dots");
+
+  pages.forEach((_, i) => {
+    const d = document.createElement("button");
+    d.className = "dot" + (i === 0 ? " on" : "");
+    d.setAttribute("aria-label", "Seite " + (i + 1));
+    d.addEventListener("click", () => goTo(i));
+    dotsWrap.appendChild(d);
+  });
+  const dots = Array.from(dotsWrap.children);
+
+  const pad = n => String(n).padStart(2, "0");
+
+  function update() {
+    fill.style.width = ((current + 1) / total * 100) + "%";
+    pageLabel.textContent = pad(current + 1) + " / " + pad(total);
+    dots.forEach((d, i) => d.classList.toggle("on", i === current));
+    prevBtn.disabled = current === 0;
+    nextBtn.disabled = current === total - 1;
+  }
+
+  function goTo(target) {
+    if (animating || target === current || target < 0 || target >= total) return;
+    animating = true;
+    const back = target < current;
+    const leaving = pages[current];
+    const entering = pages[target];
+
+    leaving.classList.remove("active");
+    leaving.classList.toggle("back", back);
+    leaving.classList.add("leaving");
+
+    entering.classList.toggle("back", back);
+    void entering.offsetWidth;
+    entering.classList.add("active");
+
+    current = target;
+    update();
+
+    setTimeout(() => {
+      leaving.classList.remove("leaving", "back");
+      animating = false;
+    }, 470);
+  }
+
+  const next = () => goTo(current + 1);
+  const prev = () => goTo(current - 1);
+
+  nextBtn.addEventListener("click", next);
+  prevBtn.addEventListener("click", prev);
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); next(); }
+    if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prev(); }
+    if (e.key === "Home") goTo(0);
+    if (e.key === "End") goTo(total - 1);
+  });
+
+  // swipe
+  let touchX = null;
+  const book = document.getElementById("book");
+  book.addEventListener("touchstart", e => { touchX = e.touches[0].clientX; }, { passive: true });
+  book.addEventListener("touchend", e => {
+    if (touchX === null) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 44) { dx < 0 ? next() : prev(); }
+    touchX = null;
+  }, { passive: true });
+
+  // holo mode
+  const btnHolo = document.getElementById("btnHolo");
+  btnHolo.addEventListener("click", () => {
+    document.body.classList.toggle("holo");
+    btnHolo.textContent = "Holo (B/W): " + (document.body.classList.contains("holo") ? "ON" : "OFF");
+  });
+
+  document.getElementById("btnRestart").addEventListener("click", () => goTo(0));
+
+  update();
+</script>
+</body>
+</html>
